@@ -74,4 +74,9 @@ public class Booking {
     public BookingStatus getStatus() {
         return status;
     }
+
+    /** Переводит бронь в статус {@code CANCELLED}: правило FR-4. */
+    public void cancel() {
+        this.status = BookingStatus.CANCELLED;
+    }
 }

@@ -1,0 +1,58 @@
+# Контейнерный выпуск продукта (ЛР №6).
+#
+# app   — штатный запуск REST API из исходников текущего коммита;
+# web   — интерфейс продукта (Vite dev-сервер), работает с реальным API;
+# tests — однократный прогон автотестов, контейнер завершается с кодом Maven.
+#
+# Проверка:      docker compose run --build --rm -T tests
+# Запуск API:    docker compose up --build app
+# Полный стек:   docker compose up --build
+#
+# Ранее отдельный файл compose.yaml объединён в этот, чтобы Compose не выбирал
+# между двумя описаниями проекта.
+services:
+  app:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      # Демонстрационные комнаты, пользователи и брони для защиты.
+      APP_DEMO_DATA_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - app-data:/app/data
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "5173:5173"
+    environment:
+      # Адрес API внутри сети Compose для прокси Vite.
+      VITE_PROXY_TARGET: http://app:8080
+      # false — интерфейс работает с настоящим backend; true — с демонстрационным mock.
+      VITE_MOCK_API: ${VITE_MOCK_API:-false}
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      # Стадия package уже выполнила mvn verify при сборке образа: все зависимости
+      # и плагины лежат в образе, поэтому повторный прогон не требует сети.
+      target: package
+    profiles: ["test"]
+    working_dir: /workspace
+    command: ["mvn", "--batch-mode", "verify"]
+    environment:
+      # Тесты используют application-test.yml: H2 в памяти, без файлов на диске.
+      SPRING_PROFILES_ACTIVE: test
+
+volumes:
+  app-data:

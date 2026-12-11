@@ -13,7 +13,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Run backend tests in Docker
-        run: docker build --target test --tag coworking-room-booking-backend:test backend
-      - name: Build backend image
-        run: docker build --tag coworking-room-booking-backend:ci backend
+      # Образ тестового сервиса собираем отдельным шагом: флаг --build у
+      # `docker compose run` поддерживается только в новых версиях Compose,
+      # а версия на раннере может быть старше. Профиль `test` указываем явно.
+      - name: Build test image
+        run: |
+          for attempt in 1 2 3; do
+            if docker compose --profile test build tests; then
+              exit 0
+            fi
+            echo "Попытка $attempt не удалась, повтор через 20 секунд"
+            sleep 20
+          done
+          exit 1
+      - name: Run backend tests via Compose
+        run: docker compose --profile test run --rm -T tests
+      - name: Build application image
+        run: docker compose build app

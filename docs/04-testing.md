@@ -89,5 +89,38 @@ java -jar target/room-booking-api-0.1.0-SNAPSHOT.jar --server.port=8099 \
 
 ## 3. ЛР №6: таблица проверки обязательных требований
 
-Таблица по всем обязательным требованиям FR-1---FR-4 заполняется в ЛР №6
-после реализации FR-2 и FR-4 и повторного прогона на итоговом коммите.
+Проверки выполнены на ветке `lab-6`. Команды:
+
+```bash
+mvn -f backend/pom.xml test                        # локально: 27 тестов
+docker compose run --build --rm -T tests           # в контейнере: те же тесты
+```
+
+| Требование и сценарий | Исходные данные и действие | Ожидаемый результат | Фактический результат |
+|---|---|---|---|
+| FR-1 / US-1 | `POST /api/v1/auth/register` с `anna@example.com` / `Secret123!` / «Анна Смирнова» | `201`, JWT, роль `EMPLOYEE`, в БД bcrypt-хэш | `201`, токен 207 символов, роль `EMPLOYEE`, хэш начинается с `$2` |
+| FR-1 / US-1 | `POST /api/v1/auth/login` с верным паролем | `200` и JWT | `200`, токен получен |
+| FR-1 / US-1 | `POST /api/v1/auth/login` с неверным паролем | `401 UNAUTHORIZED` | `401`, код `UNAUTHORIZED` |
+| FR-1 / US-1 | `POST /api/v1/bookings` без заголовка `Authorization` | `401 UNAUTHORIZED`, бронь не создана | `401`, бронь не создана |
+| FR-1 / US-1 | `POST /api/v1/bookings` с токеном роли `ADMIN` | `403 FORBIDDEN` | `403`, код `FORBIDDEN` |
+| FR-2 / US-2 | `GET /api/v1/rooms` без фильтров | Только неархивные комнаты | Альфа, Бета, Гамма, Дельта — 4 комнаты, «Архив» отсутствует |
+| FR-2 / US-2 | `GET /api/v1/rooms?capacity=6` | Комнаты вместимостью не меньше 6 | Бета (6), Гамма (10) |
+| FR-2 / US-2 | `GET /api/v1/rooms?equipment=whiteboard` | Комнаты с нужным оборудованием | Альфа и Гамма |
+| FR-2 / US-2 | `from`/`to` пересекают подтверждённую бронь «Альфы» | Занятая комната исключена из выдачи | «Альфа» отсутствует, остальные есть |
+| FR-2 / US-2 | `from` позже `to` | `400 VALIDATION_ERROR` | `400`, код `VALIDATION_ERROR` |
+| FR-2 / US-2 | `GET /api/v1/rooms?includeArchived=true` с токеном `EMPLOYEE` | `403 FORBIDDEN` | `403`, код `FORBIDDEN` |
+| FR-3 / US-3 | `POST /api/v1/bookings` с корректным слотом | `201`, статус `PENDING` | `201`, `PENDING`, бронь в БД |
+| FR-3 / US-3 | Повторная заявка на занятый интервал | `409 BOOKING_TIME_CONFLICT`, число броней не растёт | `409`, в БД осталась 1 бронь |
+| FR-3 / US-3 | Дата в прошлом | `400 VALIDATION_ERROR` | `400`, бронь не создана |
+| FR-4 / US-4 | Отмена собственной брони `PENDING` | `200`, статус `CANCELLED` | `200`, статус `CANCELLED` в БД |
+| FR-4 / US-4 | Отмена брони другого пользователя | `403 FORBIDDEN`, статус не меняется | `403`, статус остался `PENDING` |
+| FR-4 / US-4 | Отмена начавшейся подтверждённой брони | `409 BOOKING_ALREADY_STARTED` | `409`, код `BOOKING_ALREADY_STARTED` |
+| FR-4 / US-4 | Повторная отмена уже отменённой | `409 BOOKING_NOT_CANCELLABLE` | `409`, код `BOOKING_NOT_CANCELLABLE` |
+| FR-4 / US-4 | Отмена без токена | `401 UNAUTHORIZED` | `401` |
+| FR-6 / US-6 | `GET /api/v1/bookings/me?scope=active` | Только `PENDING` и `CONFIRMED` | 1 запись, статус `PENDING` |
+| FR-6 / US-6 | `GET /api/v1/bookings/me?scope=history` | Только завершённые и отменённые | 1 запись, статус `CANCELLED` |
+| FR-6 / US-6 | Неизвестное значение `scope` | `400 VALIDATION_ERROR` | `400`, код `VALIDATION_ERROR` |
+
+Итог: `Tests run: 27, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS` и для
+локального прогона, и для прогона в контейнере командой
+`docker compose run --build --rm -T tests`.

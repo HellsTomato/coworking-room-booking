@@ -12,12 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    @ExceptionHandler(ApiRequestException.class)
+    ResponseEntity<ApiError> handleApiRequest(ApiRequestException exception) {
+        return ResponseEntity.status(exception.getStatus())
+                .body(new ApiError(exception.getCode(), exception.getMessage()));
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiError> handleResponseStatus(ResponseStatusException exception) {
         String code = switch (exception.getStatusCode().value()) {
             case 409 -> "BOOKING_TIME_CONFLICT";
             case 401 -> "UNAUTHORIZED";
             case 403 -> "FORBIDDEN";
+            case 404 -> "NOT_FOUND";
             default -> "VALIDATION_ERROR";
         };
         return ResponseEntity.status(exception.getStatusCode())
