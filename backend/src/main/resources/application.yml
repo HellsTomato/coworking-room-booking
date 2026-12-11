@@ -11,6 +11,14 @@ spring:
       # Development-only schema generation. Replace with Flyway migrations in Lab 2.
       ddl-auto: update
     open-in-view: false
+
+# Явно указываем кодировку в ответах: без charset клиенты вроде PowerShell 5.1
+# читают UTF-8 как однобайтовую кодировку и показывают кириллицу некорректно.
+server:
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
   h2:
     console:
       enabled: true
