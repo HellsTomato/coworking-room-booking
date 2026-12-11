@@ -97,6 +97,7 @@ LoginPage / RegisterPage
 | `docker-compose.yaml` | Сервисы `app`, `web`, `tests` | NFR-5 |
 
 Схема выше не меняется: новые эндпоинты используют те же слои
-`web → service → repository`. Сервис `tests` собирается из стадии `build`
-в `backend/Dockerfile`, поэтому проверка в контейнере идёт той же командой Maven,
+`web → service → repository`. Сервис `tests` собирается из стадии `package`
+в `backend/Dockerfile`: к моменту запуска все зависимости уже скачаны при сборке
+образа, поэтому повторный прогон не требует сети и идёт той же командой Maven,
 что и на хосте.

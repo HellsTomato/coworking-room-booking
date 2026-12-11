@@ -44,8 +44,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      # Стадия build содержит исходники и Maven: команда запускает тесты заново.
-      target: build
+      # Стадия package уже выполнила mvn verify при сборке образа: все зависимости
+      # и плагины лежат в образе, поэтому повторный прогон не требует сети.
+      target: package
     profiles: ["test"]
     working_dir: /workspace
     command: ["mvn", "--batch-mode", "verify"]
