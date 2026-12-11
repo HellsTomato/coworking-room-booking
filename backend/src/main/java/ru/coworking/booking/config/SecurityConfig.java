@@ -46,6 +46,11 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/h2-console/**", "/error").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole("EMPLOYEE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/bookings/*/cancel")
+                        .hasRole("EMPLOYEE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/me").hasRole("EMPLOYEE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rooms", "/api/v1/rooms/*")
+                        .authenticated()
                         .anyRequest().authenticated())
                 .headers(headers -> headers
                         .frameOptions(frameOptions -> frameOptions.sameOrigin()))

@@ -36,13 +36,17 @@ Frontend открывается на <http://localhost:5173>, backend health д�
 
 ### Демонстрационный режим
 
-Backend на момент ЛР №5 реализует регистрацию, вход с JWT (`POST /api/v1/auth/*`) и
-`POST /api/v1/bookings`; каталог комнат, отмена брони и отзывы пока не реализованы на
-сервере. Чтобы frontend можно было проверить целиком, в Docker Compose включён
-встроенный mock API (`VITE_MOCK_API=true`). Он повторяет контракт
+Backend реализует регистрацию и вход с JWT (`POST /api/v1/auth/*`), каталог комнат
+(`GET /api/v1/rooms`), создание брони (`POST /api/v1/bookings`), её отмену
+(`PATCH /api/v1/bookings/{id}/cancel`) и список своих броней (`GET /api/v1/bookings/me`).
+Управление комнатами администратором и отзывы пока не реализованы на сервере.
+
+По умолчанию интерфейс работает с настоящим backend. Демонстрационный mock API
+включается переменной `VITE_MOCK_API=true` и нужен, чтобы проверить экраны
+администратора и отзывов. Он повторяет контракт
 [interface-contract.md](docs/interface-contract.md), включая `409`.
 
-Тестовые учётные записи:
+Тестовые учётные записи backend создаёт вместе с демонстрационными данными:
 
 | Роль | Email | Пароль |
 |---|---|---|
@@ -53,27 +57,28 @@ Backend на момент ЛР №5 реализует регистрацию, �
 
 1. Войти как `employee@example.com`.
 2. В каталоге открыть комнату «Альфа» → «Забронировать».
-3. Выбрать дату в ближайшие две недели, интервал `11:00`–`13:00`.
+3. Выбрать завтрашнюю дату, интервал `11:00`–`13:00` (интервал `10:00`–`12:00`
+   уже занят подтверждённой бронью из демонстрационного набора).
 4. Нажать «Создать бронь» — появится блок «Выбранное время уже занято», форма
    сохранит данные, новая бронь не создастся.
 
-Чтобы работать с настоящим backend, отключите mock. PowerShell:
+Чтобы включить демонстрационный mock API, задайте переменную. PowerShell:
 
 ```powershell
-$env:VITE_MOCK_API = "false"
+$env:VITE_MOCK_API = "true"
 docker compose up --build
 ```
 
 bash:
 
 ```bash
-VITE_MOCK_API=false docker compose up --build
+VITE_MOCK_API=true docker compose up --build
 ```
 
 ## Запуск backend
 
 ```bash
-docker compose up --build backend
+docker compose up --build app
 ```
 
 ### Проверка работоспособности
@@ -87,11 +92,11 @@ docker compose up --build backend
 Рекомендуемый способ — Docker (локальный Node.js не требуется):
 
 ```bash
-docker compose up --build frontend
+docker compose up --build web
 ```
 
 Vite поднимается внутри контейнера, исходники копируются в образ. После
-изменений в коде пересоберите контейнер командой `docker compose up --build frontend`.
+изменений в коде пересоберите контейнер командой `docker compose up --build web`.
 Остановка — `docker compose down`.
 
 Локальный запуск без Docker:
@@ -104,7 +109,7 @@ npm run dev
 
 Vite проксирует запросы `/api` на `VITE_PROXY_TARGET` (по умолчанию
 `http://localhost:8080`). В Docker Compose переменная указывает на
-`http://backend:8080`, поэтому браузер обращается к API same-origin и CORS не
+`http://app:8080`, поэтому браузер обращается к API same-origin и CORS не
 требуется.
 
 ## Frontend: команды проверки
@@ -112,9 +117,9 @@ Vite проксирует запросы `/api` на `VITE_PROXY_TARGET` (по �
 Все npm-команды запускаются через Docker из корня проекта:
 
 ```bash
-docker compose run --rm --no-deps frontend npm run lint
-docker compose run --rm --no-deps frontend npm run test:run
-docker compose run --rm --no-deps frontend npm run build
+docker compose run --rm --no-deps web npm run lint
+docker compose run --rm --no-deps web npm run test:run
+docker compose run --rm --no-deps web npm run build
 ```
 
 | Команда | Что проверяет |
@@ -142,23 +147,36 @@ npm run build
 
 ## Backend-тесты
 
-Тесты и сборка запускаются в Docker из каталога `backend`:
+Тесты запускаются той же командой Compose, что и в CI:
 
-```powershell
-docker build --target test --tag coworking-room-booking-backend:test backend
-docker build --tag coworking-room-booking-backend:ci backend
-docker compose up --build
+```bash
+docker compose run --build --rm -T tests
 ```
 
-Стадия `test` выполняет `mvn test`; финальная сборка выполняет `mvn verify`.
-Набор тестов backend: 11 проверок — регистрация и вход с JWT, отказы `401`/`403`,
-создание брони и конфликт `409`.
+Команда собирает образ из `backend/Dockerfile`, прогоняет `mvn verify` и
+завершается с кодом Maven: `0` при успехе и ненулевым при падении любого теста.
+Набор backend: 27 проверок — регистрация и вход с JWT, отказы `401`/`403`,
+создание брони и конфликт `409`, поиск комнат с фильтрами, отмена брони и список
+своих броней.
+
+## Контейнерный выпуск
+
+Один файл [docker-compose.yaml](docker-compose.yaml) описывает три сценария:
+
+| Команда | Что запускает |
+|---|---|
+| `docker compose run --build --rm -T tests` | Однократный прогон автотестов backend |
+| `docker compose up --build app` | REST API на <http://localhost:8080> |
+| `docker compose up --build` | Полный стек: API и интерфейс на <http://localhost:5173> |
+
+Подробности, демонстрационные данные и остановка сервисов — в
+[docs/05-deployment.md](docs/05-deployment.md).
 
 ## CI
 
 | Workflow | Файл | Когда запускается | Шаги |
 |---|---|---|---|
-| Backend CI | `.github/workflows/backend-ci.yml` | Все PR; push в `main` и `lab-*` | Maven-тесты и сборка образа в Docker |
+| Backend CI | `.github/workflows/backend-ci.yml` | Все PR; push в `main` и `lab-*` | `docker compose run --build --rm -T tests`, затем `docker compose build app` |
 | Frontend CI | `.github/workflows/frontend-ci.yml` | Все PR; push в `main` и `lab-*` | `npm ci`, `npm run lint`, `npm run test:run`, `npm run build` |
 
 Оба workflow запускаются на `ubuntu-24.04`. Backend использует Docker, frontend — Node.js 22.
@@ -169,17 +187,18 @@ docker compose up --build
 |---|---|---|---|---|
 | 2026-11-01 | Windows | Backend Developer | Docker 29.9.2 / Compose 5.6.1 | Backend собирается и отвечает на health-check |
 | 2026-11-17 | Windows | Frontend Developer | Docker 29.9.2 / Compose 5.6.1, Node.js 22.22.2 | `npm run lint` — 0 ошибок; `npm run test:run` — 7/7 тестов; `npm run build` — успешно; demo-flow 409 проверен в браузере |
+| 2026-12-11 | Windows | Инженер-ассистент | Docker 29.9.2 / Compose 5.6.1, Java 21, Node.js 22.22.2 | `docker compose config --quiet` — успешно; `docker compose run --build --rm -T tests` — 27/27 тестов, код завершения 0; `docker compose up --build app` — health `UP`, сценарии US-1---US-4 проверены через API; frontend — 7/7 тестов, lint 0 ошибок, `npm run build` успешно |
 
 ## Статус требований
 
 | ID | Формулировка | Приоритет | Состояние |
 |---|---|---|---|
 | FR-1 | Регистрация, вход и JWT для ролей `EMPLOYEE` и `ADMIN` | Обязательно | Выполнено (ЛР №5): `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `401` без токена, `403` при нехватке роли |
-| FR-2 | Поиск доступных комнат без пересечений | Обязательно | Backend — нужно сделать; UI фильтров готов |
+| FR-2 | Поиск доступных комнат без пересечений | Обязательно | Выполнено (ЛР №6): `GET /api/v1/rooms` с фильтрами `capacity`, `equipment`, `from`, `to`; архивные комнаты скрыты, занятые на интервал — исключены |
 | FR-3 | Создание брони на выбранный слот | Обязательно | Выполнено (ЛР №4): `POST /api/v1/bookings`, `201` и `409` |
-| FR-4 | Отмена собственной брони | Обязательно | UI готов; backend — нужно сделать |
-| FR-5 | Каталог комнат и фильтры по вместимости, оборудованию и доступности | Обязательно | UI реализован (ЛР №3–4) |
-| FR-6 | Мои активные брони и история бронирований | Обязательно | UI реализован |
+| FR-4 | Отмена собственной брони | Обязательно | Выполнено (ЛР №6): `PATCH /api/v1/bookings/{id}/cancel`, `403` для чужой брони, `409` для начавшейся |
+| FR-5 | Каталог комнат и фильтры по вместимости, оборудованию и доступности | Обязательно | UI реализован (ЛР №3–4), данные из `GET /api/v1/rooms` |
+| FR-6 | Мои активные брони и история бронирований | Обязательно | Выполнено (ЛР №6): `GET /api/v1/bookings/me` с параметром `scope=active` или `scope=history` |
 | FR-7 | Административное управление комнатами | Обязательно | UI реализован |
 | FR-8 | Отзывы после подтверждённой завершённой брони | Обязательно | UI реализован |
 
@@ -200,7 +219,7 @@ frontend/                   React SPA
 docs/                       требования, контракты, UI-flow и диаграммы
   diagrams/                 Mermaid-исходники и PNG-экспорт
 .github/workflows/          backend-ci.yml и frontend-ci.yml
-compose.yaml                backend + frontend
+docker-compose.yaml         app, web и tests (контейнерный выпуск ЛР №6)
 ```
 
 ## Документация
@@ -210,6 +229,7 @@ compose.yaml                backend + frontend
 - [Разбор запроса на изменение CR-1](docs/02-validation.md)
 - [Архитектура приложения](docs/03-architecture.md)
 - [Протоколы проверки](docs/04-testing.md)
+- [Развёртывание и демонстрация](docs/05-deployment.md)
 - [Карта REST API](docs/api-contract.md)
 - [Контракт интерфейса: аутентификация и создание брони](docs/interface-contract.md)
 - [UI-flow: экраны, маршруты и состояния](docs/ui-flow.md)
@@ -217,20 +237,20 @@ compose.yaml                backend + frontend
 
 ## Известные ограничения
 
-- Backend реализует `POST /api/v1/auth/*` и `POST /api/v1/bookings`; операции FR-2,
-  FR-4, FR-6---FR-8 описаны контрактом, но ещё не реализованы на сервере. Поэтому
-  сквозная демонстрация части экранов использует mock API, а тесты frontend
-  подменяют API-модули.
+- Backend реализует обязательные требования FR-1---FR-4 и список своих броней FR-6.
+  Создание, редактирование и архивирование комнат администратором (FR-7) и отзывы
+  (FR-8) описаны контрактом, но ещё не реализованы на сервере: эти экраны работают
+  только с `VITE_MOCK_API=true`.
 - Секрет подписи JWT по умолчанию (`local-development-secret-please-change-32`)
   предназначен только для локального запуска; в рабочем окружении его задают
   переменной `JWT_SECRET`.
-- Административный экран запрашивает `GET /api/v1/rooms?includeArchived=true`;
-  параметр поддержан mock API и должен быть реализован backend вместе с FR-7.
 - JWT хранится в `localStorage`; для production нужен более защищённый способ
   хранения (httpOnly-cookie или refresh-токен).
-- Frontend запускается dev-сервером Vite; production-сборка (`npm run build`)
+- Интерфейс запускается dev-сервером Vite; production-сборка (`npm run build`)
   проверяется в CI, но nginx-раздача в этом семестре не настроена.
 - Состояние mock API хранится в памяти и сбрасывается при перезапуске контейнера.
+- Демонстрационные данные создаются только в пустой базе; чтобы получить их заново,
+  удалите том `app-data` командой `docker compose down -v`.
 
 ## Лицензия
 

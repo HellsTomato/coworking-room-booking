@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,8 @@ import ru.coworking.booking.repository.UserRepository;
 class BookingControllerIntegrationTests {
 
     private static final String PASSWORD = "Secret123!";
+    /** Дата всегда в будущем: сервер отклоняет прошедшие даты. */
+    private static final LocalDate BOOKING_DATE = LocalDate.now().plusDays(7);
 
     @Autowired
     private MockMvc mockMvc;
@@ -70,7 +73,7 @@ class BookingControllerIntegrationTests {
         mockMvc.perform(post("/api/v1/bookings")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingBody(room.getId(), "10:00:00+03:00", "12:00:00+03:00")))
+                        .content(bookingBody("10:00:00+03:00", "12:00:00+03:00")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status", is("PENDING")));
 
@@ -83,14 +86,14 @@ class BookingControllerIntegrationTests {
     void rejectsOverlappingConfirmedBooking() throws Exception {
         User user = userRepository.findByEmail("employee@example.com").orElseThrow();
         bookingRepository.save(new Booking(user, room,
-                OffsetDateTime.parse("2026-12-10T10:00:00+03:00"),
-                OffsetDateTime.parse("2026-12-10T12:00:00+03:00"),
+                OffsetDateTime.parse(BOOKING_DATE + "T10:00:00+03:00"),
+                OffsetDateTime.parse(BOOKING_DATE + "T12:00:00+03:00"),
                 BookingStatus.CONFIRMED));
 
         mockMvc.perform(post("/api/v1/bookings")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingBody(room.getId(), "11:00:00+03:00", "13:00:00+03:00")))
+                        .content(bookingBody("11:00:00+03:00", "13:00:00+03:00")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code", is("BOOKING_TIME_CONFLICT")));
 
@@ -98,10 +101,24 @@ class BookingControllerIntegrationTests {
     }
 
     @Test
+    void rejectsBookingInThePast() throws Exception {
+        mockMvc.perform(post("/api/v1/bookings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"roomId":%d,"date":"%s","timeFrom":"10:00:00+03:00","timeTo":"12:00:00+03:00"}
+                                """.formatted(room.getId(), LocalDate.now().minusDays(1))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code", is("VALIDATION_ERROR")));
+
+        assertEquals(0, bookingRepository.count());
+    }
+
+    @Test
     void rejectsRequestWithoutToken() throws Exception {
         mockMvc.perform(post("/api/v1/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingBody(room.getId(), "10:00:00+03:00", "12:00:00+03:00")))
+                        .content(bookingBody("10:00:00+03:00", "12:00:00+03:00")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code", is("UNAUTHORIZED")));
 
@@ -115,7 +132,7 @@ class BookingControllerIntegrationTests {
         mockMvc.perform(post("/api/v1/bookings")
                         .header("Authorization", "Bearer " + tampered)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingBody(room.getId(), "10:00:00+03:00", "12:00:00+03:00")))
+                        .content(bookingBody("10:00:00+03:00", "12:00:00+03:00")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code", is("UNAUTHORIZED")));
 
@@ -134,9 +151,9 @@ class BookingControllerIntegrationTests {
                 .path("token").asText();
     }
 
-    private static String bookingBody(Long roomId, String timeFrom, String timeTo) {
+    private String bookingBody(String timeFrom, String timeTo) {
         return """
-                {"roomId":%d,"date":"2026-12-10","timeFrom":"%s","timeTo":"%s"}
-                """.formatted(roomId, timeFrom, timeTo);
+                {"roomId":%d,"date":"%s","timeFrom":"%s","timeTo":"%s"}
+                """.formatted(room.getId(), BOOKING_DATE, timeFrom, timeTo);
     }
 }

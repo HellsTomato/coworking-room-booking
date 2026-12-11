@@ -4,3 +4,8 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+
+app:
+  demo-data:
+    # В тестах данные создаются самими тестами: демонстрационный набор выключен.
+    enabled: false

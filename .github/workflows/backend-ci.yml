@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Run backend tests in Docker
-        run: docker build --target test --tag coworking-room-booking-backend:test backend
-      - name: Build backend image
-        run: docker build --tag coworking-room-booking-backend:ci backend
+      # Тесты запускаются той же командой Compose, что и локально (ЛР №6).
+      - name: Run backend tests via Compose
+        run: docker compose run --build --rm -T tests
+      - name: Build application image
+        run: docker compose build app

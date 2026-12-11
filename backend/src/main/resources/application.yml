@@ -22,6 +22,9 @@ app:
       # Секрет подписи JWT. В рабочем окружении задаётся переменной JWT_SECRET и не хранится в репозитории.
       secret: ${JWT_SECRET:local-development-secret-please-change-32}
       ttl-seconds: 3600
+  demo-data:
+    # Демонстрационные комнаты, пользователи и брони для показа на защите.
+    enabled: ${APP_DEMO_DATA_ENABLED:true}
 
 management:
   endpoints:

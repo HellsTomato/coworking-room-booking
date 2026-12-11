@@ -83,13 +83,20 @@ LoginPage / RegisterPage
 5. `JwtAuthenticationFilter` проверяет подпись и срок, ставит `ROLE_EMPLOYEE` в контекст.
 6. `SecurityConfig` пропускает запрос к `BookingController`, `BookingService` создаёт бронь.
 
-## 5. Что планируется в ЛР №6
+## 5. Компоненты, добавленные в ЛР №6
 
 | Компонент | Назначение | Требование |
 |---|---|---|
-| `web/RoomController.java` | `GET /api/v1/rooms` с фильтрами и доступностью | FR-2 |
+| `web/RoomController.java` | `GET /api/v1/rooms` с фильтрами и доступностью, `GET /api/v1/rooms/{id}` | FR-2 |
+| `service/RoomService.java` | Отбор комнат по вместимости, оборудованию и занятости интервала | FR-2 |
 | `web/BookingController#cancel` | `PATCH /api/v1/bookings/{id}/cancel` | FR-4 |
-| `repository/RoomRepository` | Поиск по вместимости, оборудованию, архивности | FR-2 |
-| `repository/BookingRepository` | Выборка броней комнаты за интервал, брони пользователя | FR-2, FR-4 |
+| `web/BookingController#myBookings` | `GET /api/v1/bookings/me` с параметром `scope` (`active` или `history`) | FR-6 |
+| `service/BookingService#cancel` | Проверка владельца, статуса и времени начала | FR-4 |
+| `repository/BookingRepository` | Выборка пересекающихся броней и броней пользователя | FR-2, FR-4, FR-6 |
+| `config/DemoDataInitializer.java` | Демонстрационные комнаты, пользователи и брони | FR-1---FR-4 (демо) |
+| `docker-compose.yaml` | Сервисы `app`, `web`, `tests` | NFR-5 |
 
-Схема выше не меняется: новые эндпоинты используют те же слои `web → service → repository`.
+Схема выше не меняется: новые эндпоинты используют те же слои
+`web → service → repository`. Сервис `tests` собирается из стадии `build`
+в `backend/Dockerfile`, поэтому проверка в контейнере идёт той же командой Maven,
+что и на хосте.
