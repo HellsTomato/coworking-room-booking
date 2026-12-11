@@ -49,7 +49,30 @@
 
 Итог прогона: **11 тестов, 0 ошибок, 0 пропущенных** (`Tests run: 11, Failures: 0, Errors: 0`).
 
-### 1.4. Вывод
+### 1.4. Проверка через HTTP на запущенном приложении
+
+Приложение собрано и запущено из jar на локальном порту 8099 с базой в памяти:
+
+```text
+java -jar target/room-booking-api-0.1.0-SNAPSHOT.jar --server.port=8099 \
+  "--spring.datasource.url=jdbc:h2:mem:demo;MODE=PostgreSQL;DB_CLOSE_DELAY=-1" \
+  --spring.jpa.hibernate.ddl-auto=create-drop
+```
+
+| Запрос | Ответ |
+|---|---|
+| `POST /api/v1/auth/register` с `{"email":"anna@example.com","password":"Secret123!","fullName":"Anna Smirnova"}` | `201`, в теле `token` длиной 207 символов и `user.role = EMPLOYEE` |
+| `POST /api/v1/auth/login` с верным паролем | `200`, новый `token` |
+| `POST /api/v1/auth/login` с неверным паролем | `401`, `{"code":"UNAUTHORIZED","message":"Invalid email or password"}` |
+| `POST /api/v1/bookings` без заголовка | `401`, `{"code":"UNAUTHORIZED","message":"JWT is missing or invalid"}` |
+| `POST /api/v1/bookings` с токеном сотрудника | `400`, `{"code":"VALIDATION_ERROR","message":"Room does not exist"}` |
+| `POST /api/v1/auth/login` с пустыми полями | `400`, код `VALIDATION_ERROR` |
+
+Заголовок выпущенного токена: `{"alg":"HS256","typ":"JWT"}`. Запрос с токеном дошёл до
+`BookingService`, то есть аутентификация сработала; `400` объясняется тем, что в пустой
+базе ещё нет комнат — демонстрационные данные добавляются в ЛР №6.
+
+### 1.5. Вывод
 
 Свойство выполняется: запрос без токена отклоняется с `401` в формате `ApiError`,
 а запрос с токеном `EMPLOYEE` проходит. Сценарий US-1 проходит через обычные
