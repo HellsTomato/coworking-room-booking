@@ -2,8 +2,12 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
+# Флаги повторов: Maven Central иногда отвечает 429 Too Many Requests на IP
+# CI-раннера, и одиночный сбой не должен ломать сборку образа.
+ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.wagon.http.retryHandler.class=standard -Dmaven.wagon.httpconnectionManager.ttlSeconds=25"
+
 COPY pom.xml ./
-RUN mvn --batch-mode dependency:go-offline
+RUN mvn --batch-mode --no-transfer-progress dependency:go-offline
 
 COPY src ./src
 
