@@ -16,7 +16,18 @@ const ROOMS = [
   { id: 15, name: 'Room 15', capacity: 10, equipment: 'whiteboard' },
 ]
 
-async function fillForm({ date = '2026-12-10', from = '10:00', to = '12:00', roomId = '12' } = {}) {
+// Дата должна быть в будущем: форма отклоняет прошедшие даты, поэтому
+// фиксированная дата делала бы тест зависимым от дня запуска.
+function futureDate(days = 3) {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+const BOOKING_DATE = futureDate()
+
+async function fillForm({ date = BOOKING_DATE, from = '10:00', to = '12:00', roomId = '12' } = {}) {
   const user = userEvent.setup()
   await user.selectOptions(screen.getByLabelText('Комната'), roomId)
   fireEvent.change(screen.getByLabelText('Дата'), { target: { value: date } })
@@ -37,10 +48,10 @@ describe('BookingForm', () => {
     renderWithProviders(<BookingForm rooms={ROOMS} />)
     await fillForm()
 
-    await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(1))
     expect(createBooking).toHaveBeenCalledWith({
       roomId: 12,
-      date: '2026-12-10',
+      date: BOOKING_DATE,
       timeFrom: expect.stringMatching(/^10:00:00[+-]\d{2}:\d{2}$/),
       timeTo: expect.stringMatching(/^12:00:00[+-]\d{2}:\d{2}$/),
     })
@@ -67,7 +78,7 @@ describe('BookingForm', () => {
     expect(screen.getByText(/Данные формы сохранены/)).toBeInTheDocument()
     expect(screen.getByText(/Room 12 is already booked/)).toBeInTheDocument()
     expect(screen.queryByText(/Бронь №/)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Дата')).toHaveValue('2026-12-10')
+    expect(screen.getByLabelText('Дата')).toHaveValue(BOOKING_DATE)
     expect(screen.getByLabelText('Комната')).toHaveValue('12')
   })
 

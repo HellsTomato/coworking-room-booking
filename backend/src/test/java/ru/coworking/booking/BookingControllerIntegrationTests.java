@@ -1,38 +1,48 @@
 package ru.coworking.booking;
 
 import static org.hamcrest.Matchers.is;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.OffsetDateTime;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import ru.coworking.booking.domain.Booking;
 import ru.coworking.booking.domain.BookingStatus;
-import ru.coworking.booking.domain.Role;
 import ru.coworking.booking.domain.Room;
 import ru.coworking.booking.domain.User;
 import ru.coworking.booking.repository.BookingRepository;
 import ru.coworking.booking.repository.RoomRepository;
 import ru.coworking.booking.repository.UserRepository;
 
+/**
+ * Проверяет FR-3 и сценарий US-3 через реальный JWT, полученный входом.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class BookingControllerIntegrationTests {
 
+    private static final String PASSWORD = "Secret123!";
+
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private UserRepository userRepository;
@@ -44,42 +54,32 @@ class BookingControllerIntegrationTests {
     private BookingRepository bookingRepository;
 
     private Room room;
+    private String token;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         bookingRepository.deleteAll();
         roomRepository.deleteAll();
         userRepository.deleteAll();
-        userRepository.save(new User("employee@example.com", "{noop}password",
-                "Employee", Role.EMPLOYEE));
         room = roomRepository.save(new Room("Room 12", 6, "projector", false));
+        token = registerEmployee("employee@example.com");
     }
 
     @Test
-    @WithMockUser(username = "employee@example.com", roles = "EMPLOYEE")
     void createsPendingBookingAndPersistsIt() throws Exception {
         mockMvc.perform(post("/api/v1/bookings")
-                        .with(csrf())
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "roomId": %d,
-                                  "date": "2026-12-10",
-                                  "timeFrom": "10:00:00+03:00",
-                                  "timeTo": "12:00:00+03:00"
-                                }
-                                """.formatted(room.getId())))
-                .andExpect(status().isOk())
+                        .content(bookingBody(room.getId(), "10:00:00+03:00", "12:00:00+03:00")))
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status", is("PENDING")));
 
         Booking booking = bookingRepository.findAll().get(0);
-        org.junit.jupiter.api.Assertions.assertEquals(BookingStatus.PENDING,
-                booking.getStatus());
-        org.junit.jupiter.api.Assertions.assertEquals(room.getId(), booking.getRoom().getId());
+        assertEquals(BookingStatus.PENDING, booking.getStatus());
+        assertEquals(room.getId(), booking.getRoom().getId());
     }
 
     @Test
-    @WithMockUser(username = "employee@example.com", roles = "EMPLOYEE")
     void rejectsOverlappingConfirmedBooking() throws Exception {
         User user = userRepository.findByEmail("employee@example.com").orElseThrow();
         bookingRepository.save(new Booking(user, room,
@@ -88,18 +88,55 @@ class BookingControllerIntegrationTests {
                 BookingStatus.CONFIRMED));
 
         mockMvc.perform(post("/api/v1/bookings")
-                        .with(csrf())
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody(room.getId(), "11:00:00+03:00", "13:00:00+03:00")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code", is("BOOKING_TIME_CONFLICT")));
+
+        assertEquals(1, bookingRepository.count());
+    }
+
+    @Test
+    void rejectsRequestWithoutToken() throws Exception {
+        mockMvc.perform(post("/api/v1/bookings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody(room.getId(), "10:00:00+03:00", "12:00:00+03:00")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code", is("UNAUTHORIZED")));
+
+        assertEquals(0, bookingRepository.count());
+    }
+
+    @Test
+    void rejectsTamperedToken() throws Exception {
+        String tampered = token.substring(0, token.length() - 2) + "xx";
+
+        mockMvc.perform(post("/api/v1/bookings")
+                        .header("Authorization", "Bearer " + tampered)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody(room.getId(), "10:00:00+03:00", "12:00:00+03:00")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code", is("UNAUTHORIZED")));
+
+        assertEquals(0, bookingRepository.count());
+    }
+
+    private String registerEmployee(String email) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {
-                                  "roomId": %d,
-                                  "date": "2026-12-10",
-                                  "timeFrom": "11:00:00+03:00",
-                                  "timeTo": "13:00:00+03:00"
-                                }
-                                """.formatted(room.getId())))
-                .andExpect(status().isConflict());
+                                {"email":"%s","password":"%s","fullName":"Employee"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .path("token").asText();
+    }
 
-        org.junit.jupiter.api.Assertions.assertEquals(1, bookingRepository.count());
+    private static String bookingBody(Long roomId, String timeFrom, String timeTo) {
+        return """
+                {"roomId":%d,"date":"2026-12-10","timeFrom":"%s","timeTo":"%s"}
+                """.formatted(roomId, timeFrom, timeTo);
     }
 }
