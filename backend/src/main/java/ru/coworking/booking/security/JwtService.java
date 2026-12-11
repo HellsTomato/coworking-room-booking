@@ -34,7 +34,10 @@ public class JwtService {
 
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
-    private static final String HMAC_ALGORITHM = "HmacSHA256";
+    /** Имя алгоритма подписи в заголовке JWT по RFC 7518. */
+    private static final String JWS_ALGORITHM = "HS256";
+    /** Имя алгоритма для {@link Mac} в JCA. */
+    private static final String MAC_ALGORITHM = "HmacSHA256";
     private static final String SEPARATOR = ".";
 
     private final ObjectMapper objectMapper;
@@ -62,7 +65,7 @@ public class JwtService {
         claims.put("iat", now.getEpochSecond());
         claims.put("exp", now.plusSeconds(ttlSeconds).getEpochSecond());
 
-        String header = encodeJson(Map.of("alg", HMAC_ALGORITHM, "typ", "JWT"));
+        String header = encodeJson(Map.of("alg", JWS_ALGORITHM, "typ", "JWT"));
         String payload = encodeJson(claims);
         return header + SEPARATOR + payload + SEPARATOR + sign(header + SEPARATOR + payload);
     }
@@ -96,8 +99,8 @@ public class JwtService {
 
     private String sign(String content) {
         try {
-            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(secret, HMAC_ALGORITHM));
+            Mac mac = Mac.getInstance(MAC_ALGORITHM);
+            mac.init(new SecretKeySpec(secret, MAC_ALGORITHM));
             return ENCODER.encodeToString(mac.doFinal(content.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot sign JWT token", exception);

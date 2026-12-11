@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +62,11 @@ class AuthControllerIntegrationTests {
 
         assertEquals(201, result.getResponse().getStatus());
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertTrue(body.path("token").asText().length() > 20);
+        String token = body.path("token").asText();
+        assertTrue(token.length() > 20);
+        String header = new String(Base64.getUrlDecoder().decode(token.split("\\.")[0]),
+                StandardCharsets.UTF_8);
+        assertTrue(header.contains("\"HS256"));
         assertEquals(EMAIL, body.path("user").path("email").asText());
         assertEquals("EMPLOYEE", body.path("user").path("role").asText());
 
